@@ -1,14 +1,90 @@
-- name: Increase Swap Space
+name: Build OMM Android APK (Submodule Override)
+
+on:
+  push:
+    branches:
+      - omm
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout Base repository
+        uses: actions/checkout@v4
+        with:
+          ref: omm
+          submodules: false 
+
+      - name: Fetch Custom OMM Submodule
         run: |
-          # 尝试关闭并删除可能冲突的旧文件
+          git submodule init
+          git config submodule.app/jni/src.url https://github.com/DEDogBroXX/sm64ex-omm.git
+          git submodule update --remote --force
+          cd app/jni/src
+          git fetch origin nightly
+          git checkout nightly
+          git pull origin nightly
+          echo "当前使用的 OMM 源码最新 Commit："
+          git log -1 --oneline
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+
+      - name: Install Host Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libglew-dev
+
+      - name: Increase Swap Space
+        run: |
           sudo swapoff /swapfile || true
           sudo rm -f /swapfile
-          
-          # 使用 dd 命令逐块写入，兼容性极强
           sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
           sudo swapon /swapfile
-          
-          # 打印内存信息确认
           free -h
+
+      - name: Move ROM
+        run: |
+          cp baserom.us.z64 app/jni/src/baserom.us.z64
+          ls -lh app/jni/src/baserom.us.z64
+
+      - name: Native Build (Make)
+        working-directory: app/jni/src
+        env:
+          TOUCH_CONTROLS: 1
+          RENDER_API: GL
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
+          CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
+        run: |
+          make clean || true
+          make -j1 || true
+          make -j1
+
+      - name: Gradle Assemble APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OMM-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
