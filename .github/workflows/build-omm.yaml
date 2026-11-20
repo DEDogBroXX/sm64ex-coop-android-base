@@ -50,6 +50,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev libglew-dev
 
+      # 👇 保险 1：挂载 4GB 虚拟内存 (Swap)，防止爆内存
+      - name: Increase Swap Space
+        run: |
+          sudo fallocate -l 4G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h # 打印一下看看内存情况
+
       - name: Move ROM
         run: |
           cp baserom.us.z64 app/jni/src/baserom.us.z64
@@ -64,9 +73,9 @@ jobs:
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
           make clean || true
-          # 👈 关键修改：这里改成 -j2 限制并发，防止内存溢出
-          make -j2 || true
-          make -j2
+          # 👇 保险 2：强制单线程 -j1，绝对不并发
+          make -j1 || true
+          make -j1
 
       - name: Gradle Assemble APK
         run: |
