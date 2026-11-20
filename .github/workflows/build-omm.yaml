@@ -17,8 +17,6 @@ jobs:
         with:
           ref: omm
           submodules: recursive
-          # 如果你的 src 子模块也是私有库，并且拉取时报错，请取消下面这行的注释：
-          # token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -26,37 +24,40 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 修复点 1：只安装基础包，避开废弃的 tools 包
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
 
-      # 修复点 2：使用 sdkmanager 精确安装 NDK
       - name: Install NDK
         run: |
           sdkmanager "ndk;27.2.12479018"
 
-      - name: Move ROM to native build directory
+      - name: Move ROM
         run: |
-          echo "正在将 ROM 移动到编译目录..."
           cp baserom.us.z64 app/jni/src/baserom.us.z64
           ls -lh app/jni/src/baserom.us.z64
+
+      # 关键步骤：获取 SDL 源码
+      - name: Get SDL sources
+        working-directory: app/jni
+        run: |
+          chmod +x ./getSDL.sh
+          ./getSDL.sh
 
       - name: Native Build (Make)
         working-directory: app/jni/src
         env:
           TOUCH_CONTROLS: 1
           RENDER_API: GL
-          # 告诉 make 你的 NDK 在哪里 (sdkmanager 安装后的默认路径)
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
+          # 明确告诉编译器去哪里找 SDL 的头文件
+          CFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
-          echo "开始原生编译..."
           make -j$(nproc) || make -j$(nproc)
 
       - name: Gradle Assemble APK
         run: |
-          echo "开始 Gradle 打包..."
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
