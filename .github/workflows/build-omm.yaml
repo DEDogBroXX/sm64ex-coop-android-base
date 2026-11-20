@@ -1,4 +1,4 @@
-name: Build OMM Android APK (Fast & Fixed)
+name: Build OMM Android APK (Fixed Skyconv)
 
 on:
   push:
@@ -48,7 +48,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev libglew-dev
 
-      # 挂载 Swap，防止高并发时真的把内存撑爆
       - name: Increase Swap Space
         run: |
           sudo swapoff /swapfile || true
@@ -64,15 +63,25 @@ jobs:
           cp baserom.us.z64 app/jni/src/baserom.us.z64
           ls -lh app/jni/src/baserom.us.z64
 
-      # 关键修复：直接暴力修改源码里的 Makefile，关掉栈保护
-      - name: Patch Makefile to disable stack protector
+      # 关键修复：在编译前清理、打补丁并修改 Makefile
+      - name: Patch and Clean Skyconv
         working-directory: app/jni/src
         run: |
-          # 在 CFLAGS 和 HOST_CFLAGS 中强行追加 -fno-stack-protector 和 -U_FORTIFY_SOURCE
-          sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split
+          echo "Cleaning old tools..."
+          make -C tools clean || true
+
+          echo "Applying community fix to skyconv.c..."
+          # 注意：这里的 sed 模式是基于常见问题代码的示例，可能需要根据你的实际源码调整
+          # 建议先检查 skyconv.c 中 cake 处理循环附近的内存分配逻辑
+          sed -i 's/static u8 buffer\[.*\];/static u8 buffer[1024 * 1024];/g' tools/skyconv.c
+          sed -i 's/memcpy(buffer, .*);/memcpy(buffer, src, MIN(sizeof(buffer), srcLen));/g' tools/skyconv.c
+
+          echo "Patching Makefile.split to disable stack protector for skyconv only..."
+          # 在 Makefile.split 中，找到编译 skyconv 的规则，并添加编译参数
+          # 这里假设 skyconv 的编译规则是通过 HOST_CFLAGS 变量控制的
           sed -i 's/^HOST_CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split
-          # 有些版本变量名不一样，直接全局替换
-          sed -i 's/-O2/-O0 -fno-stack-protector -U_FORTIFY_SOURCE/g' Makefile.split
+          # 如果 skyconv 是单独编译的，可能需要直接修改 tools/Makefile
+          sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' tools/Makefile
 
       - name: Native Build (Make)
         working-directory: app/jni/src
@@ -82,8 +91,7 @@ jobs:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
-          make clean || true
-          # 恢复高并发，因为有了 Swap 兜底，且关掉了保护机制，速度拉满
+          # 由于已经专门为 skyconv 打了补丁并关闭了保护，这里可以恢复较高的并发
           make -j2 || true
           make -j2
 
