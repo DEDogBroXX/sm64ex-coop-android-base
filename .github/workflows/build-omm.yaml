@@ -33,7 +33,6 @@ jobs:
         run: |
           sdkmanager "ndk;27.2.12479018"
 
-      # 关键修复 1：给宿主机安装 SDL2 环境（供 make 提取资源时使用）
       - name: Install Host Dependencies
         run: |
           sudo apt-get update
@@ -50,10 +49,11 @@ jobs:
           TOUCH_CONTROLS: 1
           RENDER_API: GL
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
-          # 关键修复 2：明确告诉编译器优先去子模块里找 SDL 头文件
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
-          make -j$(nproc) || make -j$(nproc)
+          make clean || true
+          make -j$(nproc) || true
+          make -j$(nproc)
 
       - name: Gradle Assemble APK
         run: |
