@@ -1,24 +1,23 @@
-name: Build OMM APK (Auto Push on omm branch)
+name: Build OMM Android APK
 
 on:
   push:
     branches:
-      - omm      # 👈 关键：只有推送到 omm 分支时才会自动触发
-  workflow_dispatch: # 保留这个，方便你随时手动点击运行
+      - omm
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120 # 预留充足时间，防止编译超时被杀
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: omm # 明确指定切到 omm 分支
-          # 极其重要：必须拉取子模块（即那个 src 文件夹），否则里面是空的
-          submodules: recursive 
-          # 如果你的子模块也是私有的，可能需要额外传入 token
+          ref: omm
+          submodules: recursive
+          # 如果你的 src 子模块也是私有库，并且拉取时报错，请取消下面这行的注释：
           # token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up JDK 17
@@ -27,40 +26,43 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android NDK
+      # 修复点 1：只安装基础包，避开废弃的 tools 包
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          ndk-version: '27.2.12479018'
+          packages: 'platform-tools'
+
+      # 修复点 2：使用 sdkmanager 精确安装 NDK
+      - name: Install NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018"
 
       - name: Move ROM to native build directory
         run: |
           echo "正在将 ROM 移动到编译目录..."
-          # 将根目录的 ROM 复制到子模块目录
           cp baserom.us.z64 app/jni/src/baserom.us.z64
-          
-          # 验证移动结果
           ls -lh app/jni/src/baserom.us.z64
-          file app/jni/src/baserom.us.z64
 
       - name: Native Build (Make)
         working-directory: app/jni/src
         env:
           TOUCH_CONTROLS: 1
           RENDER_API: GL
+          # 告诉 make 你的 NDK 在哪里 (sdkmanager 安装后的默认路径)
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
         run: |
-          echo "开始原生编译，这可能需要较长时间..."
-          # OMM 编译通常需要执行两次才能完成所有资源生成
+          echo "开始原生编译..."
           make -j$(nproc) || make -j$(nproc)
 
       - name: Gradle Assemble APK
         run: |
-          echo "开始使用 Gradle 打包 APK..."
+          echo "开始 Gradle 打包..."
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OMM-APK-AutoBuild
+          name: OMM-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
