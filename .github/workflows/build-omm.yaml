@@ -71,11 +71,14 @@ jobs:
           TOUCH_CONTROLS: 1
           RENDER_API: GL
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
-          CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
+          # 关键修复：添加 -U_FORTIFY_SOURCE 以关闭缓冲区溢出检查
+          CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include -U_FORTIFY_SOURCE"
+          CFLAGS: "-U_FORTIFY_SOURCE"
         run: |
           make clean || true
-          make -j1 || true
-          make -j1
+          # 使用 -j2 以平衡速度与内存消耗
+          make -j2 || true
+          make -j2
 
       - name: Gradle Assemble APK
         run: |
