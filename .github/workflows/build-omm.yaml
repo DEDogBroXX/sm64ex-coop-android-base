@@ -12,38 +12,24 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      # 1. 拉取 Base 主仓库
       - name: Checkout Base repository
         uses: actions/checkout@v4
         with:
           ref: omm
-          # 关键：关闭自动拉取子模块，防止被旧 Commit 卡死
           submodules: false 
 
-      # 2. 强制接管子模块（使用你自己的仓库和 nightly 分支）
       - name: Fetch Custom OMM Submodule
         run: |
-          echo "正在接管子模块..."
-          # 初始化子模块配置
           git submodule init
-          
-          # 强行将子模块的 URL 修改为你 Fork 的地址（即使你忘了改 .gitmodules，这里也能兜底）
           git config submodule.app/jni/src.url https://github.com/DEDogBroXX/sm64ex-omm.git
-          
-          # 强制更新子模块，忽略原有的 commit 绑定
           git submodule update --remote --force
-          
-          # 进入源码目录，强制切换到你的 nightly 分支，并拉取最新代码
           cd app/jni/src
           git fetch origin nightly
           git checkout nightly
           git pull origin nightly
-          
-          # 验证一下拉取到的是不是你最新的代码（打印最后一条提交记录）
           echo "当前使用的 OMM 源码最新 Commit："
           git log -1 --oneline
 
-      # 3. 环境配置
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -64,13 +50,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev libglew-dev
 
-      # 4. 放入 ROM
       - name: Move ROM
         run: |
           cp baserom.us.z64 app/jni/src/baserom.us.z64
           ls -lh app/jni/src/baserom.us.z64
 
-      # 5. 原生编译
       - name: Native Build (Make)
         working-directory: app/jni/src
         env:
@@ -80,16 +64,15 @@ jobs:
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
           make clean || true
-          make -j$(nproc) || true
-          make -j$(nproc)
+          # 👈 关键修改：这里改成 -j2 限制并发，防止内存溢出
+          make -j2 || true
+          make -j2
 
-      # 6. 打包 APK
       - name: Gradle Assemble APK
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
-      # 7. 上传产物
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
