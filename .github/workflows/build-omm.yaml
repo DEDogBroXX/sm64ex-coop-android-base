@@ -21,9 +21,11 @@ jobs:
       - name: Fetch Custom OMM Submodule
         run: |
           git submodule init
-          git config submodule.app/jni/src.url https://github.com/DEDogBroXX/sm64ex-omm.git
+          # 将子模块 URL 指向你的 SM67EXOMM 仓库
+          git config submodule.app/jni/src.url https://github.com/DEDogBroXX/SM67EXOMM.git
           git submodule update --remote --force
           cd app/jni/src
+          # 你的分支是 nightly，所以这里保持 nightly
           git fetch origin nightly
           git checkout nightly
           git pull origin nightly
@@ -71,16 +73,11 @@ jobs:
           make -C tools clean || true
 
           echo "Applying community fix to skyconv.c..."
-          # 注意：这里的 sed 模式是基于常见问题代码的示例，可能需要根据你的实际源码调整
-          # 建议先检查 skyconv.c 中 cake 处理循环附近的内存分配逻辑
           sed -i 's/static u8 buffer\[.*\];/static u8 buffer[1024 * 1024];/g' tools/skyconv.c
           sed -i 's/memcpy(buffer, .*);/memcpy(buffer, src, MIN(sizeof(buffer), srcLen));/g' tools/skyconv.c
 
           echo "Patching Makefile.split to disable stack protector for skyconv only..."
-          # 在 Makefile.split 中，找到编译 skyconv 的规则，并添加编译参数
-          # 这里假设 skyconv 的编译规则是通过 HOST_CFLAGS 变量控制的
           sed -i 's/^HOST_CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split
-          # 如果 skyconv 是单独编译的，可能需要直接修改 tools/Makefile
           sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' tools/Makefile
 
       - name: Native Build (Make)
@@ -91,7 +88,6 @@ jobs:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
-          # 由于已经专门为 skyconv 打了补丁并关闭了保护，这里可以恢复较高的并发
           make -j2 || true
           make -j2
 
