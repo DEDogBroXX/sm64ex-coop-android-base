@@ -1,4 +1,4 @@
-name: Build OMM Android APK (Official Source)
+name: Build SM67EXOMM Android APK
 
 on:
   push:
@@ -18,24 +18,25 @@ jobs:
           ref: omm
           submodules: false 
 
+      # 拉取你的 SM67EXOMM 仓库的 nightly 分支
       - name: Fetch Custom OMM Submodule
         run: |
+          echo "正在接管子模块..."
           git submodule init
-          # 改为直接拉取官方原版仓库，规避手机解压导致的文件损坏问题
-          git config submodule.app/jni/src.url https://github.com/PeachyPeachSM64/sm64ex-omm.git
+          git config submodule.app/jni/src.url https://github.com/DEDogBroXX/SM67EXOMM.git
           git submodule update --remote --force
+          
           cd app/jni/src
           git fetch origin nightly
           git checkout nightly
           git pull origin nightly
-
-      # 检查一下文件是否完整存在
-      - name: Debug Check Files
-        working-directory: app/jni/src
-        run: |
-          echo "=== 检查文件是否存在 ==="
-          ls -la src/game/behaviors/heave_ho.inc.c
-          grep -rn "struct SurfaceData" include/ | head -n 5
+          
+          # 借用匹配的 Android.mk，防止编译列表报错
+          echo "正在下载 Android.mk..."
+          wget -q https://raw.githubusercontent.com/robertkirkman/sm64ex-omm/nightly/Android.mk -O Android.mk
+          
+          echo "当前使用的源码最新 Commit："
+          git log -1 --oneline
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -47,8 +48,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
 
-      - name: Install NDK
+      - name: Install NDK 27
         run: |
           sdkmanager "ndk;27.2.12479018"
 
@@ -72,20 +74,11 @@ jobs:
           cp baserom.us.z64 app/jni/src/baserom.us.z64
           ls -lh app/jni/src/baserom.us.z64
 
-      # 清理并打补丁
-      - name: Patch and Clean Skyconv
+      - name: Patch Makefile to disable stack protector
         working-directory: app/jni/src
         run: |
-          echo "Cleaning old tools..."
-          make -C tools clean || true
-
-          echo "Applying community fix to skyconv.c..."
-          sed -i 's/static u8 buffer\[.*\];/static u8 buffer[1024 * 1024];/g' tools/skyconv.c
-          sed -i 's/memcpy(buffer, .*);/memcpy(buffer, src, MIN(sizeof(buffer), srcLen));/g' tools/skyconv.c
-
-          echo "Patching Makefile.split to disable stack protector for skyconv only..."
-          sed -i 's/^HOST_CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split
-          sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' tools/Makefile
+          sed -i 's/-O2/-O0 -fno-stack-protector -U_FORTIFY_SOURCE/g' Makefile.split || true
+          sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split || true
 
       - name: Native Build (Make)
         working-directory: app/jni/src
@@ -95,11 +88,10 @@ jobs:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
-          # 强行赋予脚本执行权限，解决 Android 传上来的文件丢失权限的问题
-          chmod +x extract_assets.py
-          chmod +x tools/*.py tools/*.sh 2>/dev/null || true
-          
+          make clean || true
+          # 第一次 make 失败是正常的，用于提取资源
           make -j2 || true
+          # 第二次 make 真正编译
           make -j2
 
       - name: Gradle Assemble APK
@@ -110,6 +102,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: OMM-APK
+          name: SM67EXOMM-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
