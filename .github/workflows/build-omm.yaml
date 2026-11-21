@@ -25,7 +25,7 @@ jobs:
           git config submodule.app/jni/src.url https://github.com/DEDogBroXX/SM67EXOMM.git
           git submodule update --remote --force
           cd app/jni/src
-          # 你的分支是 nightly，所以这里保持 nightly
+          # 切换到你的 nightly 分支
           git fetch origin nightly
           git checkout nightly
           git pull origin nightly
@@ -88,6 +88,10 @@ jobs:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
+          # 【修复点】在这里强行赋予脚本执行权限，解决 Permission denied
+          chmod +x extract_assets.py
+          chmod +x tools/*.py tools/*.sh 2>/dev/null || true
+          
           make -j2 || true
           make -j2
 
