@@ -22,7 +22,7 @@ jobs:
         run: |
           echo "正在接管子模块..."
           git submodule init
-          # 👇 核心修改 1：这里拉取完整的、绝对不会缺文件的官方源码
+          # 拉取完整的官方源码，保证不缺文件
           git config submodule.app/jni/src.url https://github.com/robertkirkman/sm64ex-omm.git
           git submodule update --remote --force
           
@@ -31,15 +31,19 @@ jobs:
           git checkout nightly
           git pull origin nightly
           
-          # 👇 核心修改 2：只把你魔改的那个文件下载下来，覆盖掉官方的
+          # 👇 覆盖你修改的 omm_capture_all.c
           echo "正在覆盖你修改的 omm_capture_all.c..."
           wget -q https://raw.githubusercontent.com/DEDogBroXX/SM67EXOMM/nightly/data/omm/capture/omm_capture_all.c -O data/omm/capture/omm_capture_all.c
 
+          # 👇 核心补丁：强行注释掉版本不匹配的代码！
+          echo "正在修复版本不匹配导致的函数报错..."
+          # 把报错的调用直接注释掉
+          sed -i 's/return omm_obj_interact_treasure_chest(o, obj);/\/\/ &/g' data/omm/capture/omm_capture_all.c
+          sed -i 's/omm_mario_interact_whirlpool(gMarioState, obj);/\/\/ &/g' data/omm/capture/omm_capture_all.c
+          sed -i 's/omm_mario_interact_cap(gMarioState, obj);/\/\/ &/g' data/omm/capture/omm_capture_all.c
+
           echo "正在下载 Android.mk..."
           wget -q https://raw.githubusercontent.com/robertkirkman/sm64ex-omm/nightly/Android.mk -O Android.mk
-          
-          echo "当前使用的源码最新 Commit："
-          git log -1 --oneline
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -92,9 +96,8 @@ jobs:
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
           make clean || true
-          # 修复权限
           chmod +x *.py *.sh 2>/dev/null || true
-          
+          chmod +x tools/*.py tools/*.sh 2>/dev/null || true
           make -j2 || true
           make -j2
 
