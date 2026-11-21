@@ -42,8 +42,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      # ✅ 修正点：android-actions/setup-android@v3
       - name: Set up Android SDK
-        uses: actions/setup-android@v3
+        uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
@@ -88,7 +89,6 @@ jobs:
         run: |
           make clean || true
           
-          # 👇 修复 Permission denied
           echo "正在修复文件执行权限..."
           chmod +x *.py *.sh 2>/dev/null || true
           chmod +x tools/*.py tools/*.sh 2>/dev/null || true
