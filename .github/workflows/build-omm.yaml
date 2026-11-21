@@ -18,7 +18,6 @@ jobs:
           ref: omm
           submodules: false 
 
-      # 拉取你的 SM67EXOMM 仓库的 nightly 分支
       - name: Fetch Custom OMM Submodule
         run: |
           echo "正在接管子模块..."
@@ -31,7 +30,6 @@ jobs:
           git checkout nightly
           git pull origin nightly
           
-          # 借用匹配的 Android.mk，防止编译列表报错
           echo "正在下载 Android.mk..."
           wget -q https://raw.githubusercontent.com/robertkirkman/sm64ex-omm/nightly/Android.mk -O Android.mk
           
@@ -45,7 +43,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: actions/setup-android@v3
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
@@ -89,9 +87,14 @@ jobs:
           CPPFLAGS: "-I${{ github.workspace }}/app/jni/SDL/include"
         run: |
           make clean || true
-          # 第一次 make 失败是正常的，用于提取资源
+          
+          # 👇 修复 Permission denied
+          echo "正在修复文件执行权限..."
+          chmod +x *.py *.sh 2>/dev/null || true
+          chmod +x tools/*.py tools/*.sh 2>/dev/null || true
+          chmod +x extract_assets.py 2>/dev/null || true
+          
           make -j2 || true
-          # 第二次 make 真正编译
           make -j2
 
       - name: Gradle Assemble APK
