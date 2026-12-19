@@ -1,4 +1,5 @@
 这个仓库用于编译https://github.com/robertkirkman/sm64ex-omm。
+（自己fork然后上传baserom.us.z64然后编译）
 
 # `sm64ex-coop` Android Port
 This is a port of the [`sm64ex-coop` multiplayer mod for Super Mario 64](https://github.com/djoslin0/sm64ex-coop) to Android using SDL2 with OpenGL ES 2.0.
