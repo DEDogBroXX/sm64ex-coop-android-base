@@ -1,4 +1,4 @@
-name: Build OMM Android APK (Fixed Skyconv)
+	name: Build OMM Android APK (Fixed Skyconv)
 
 on:
   push:
@@ -27,7 +27,6 @@ jobs:
           git fetch origin nightly
           git checkout nightly
           git pull origin nightly
-
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -42,12 +41,10 @@ jobs:
       - name: Install NDK
         run: |
           sdkmanager "ndk;27.2.12479018"
-
       - name: Install Host Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev libglew-dev
-
       - name: Increase Swap Space
         run: |
           sudo swapoff /swapfile || true
@@ -57,32 +54,27 @@ jobs:
           sudo mkswap /swapfile
           sudo swapon /swapfile
           free -h
-
       - name: Move ROM
         run: |
           cp baserom.us.z64 app/jni/src/baserom.us.z64
           ls -lh app/jni/src/baserom.us.z64
-
       # 关键修复：在编译前清理、打补丁并修改 Makefile
       - name: Patch and Clean Skyconv
         working-directory: app/jni/src
         run: |
           echo "Cleaning old tools..."
           make -C tools clean || true
-
           echo "Applying community fix to skyconv.c..."
           # 注意：这里的 sed 模式是基于常见问题代码的示例，可能需要根据你的实际源码调整
           # 建议先检查 skyconv.c 中 cake 处理循环附近的内存分配逻辑
           sed -i 's/static u8 buffer\[.*\];/static u8 buffer[1024 * 1024];/g' tools/skyconv.c
           sed -i 's/memcpy(buffer, .*);/memcpy(buffer, src, MIN(sizeof(buffer), srcLen));/g' tools/skyconv.c
-
           echo "Patching Makefile.split to disable stack protector for skyconv only..."
           # 在 Makefile.split 中，找到编译 skyconv 的规则，并添加编译参数
           # 这里假设 skyconv 的编译规则是通过 HOST_CFLAGS 变量控制的
           sed -i 's/^HOST_CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' Makefile.split
           # 如果 skyconv 是单独编译的，可能需要直接修改 tools/Makefile
           sed -i 's/^CFLAGS.*/& -fno-stack-protector -U_FORTIFY_SOURCE/' tools/Makefile
-
       - name: Native Build (Make)
         working-directory: app/jni/src
         env:
@@ -94,12 +86,10 @@ jobs:
           # 由于已经专门为 skyconv 打了补丁并关闭了保护，这里可以恢复较高的并发
           make -j2 || true
           make -j2
-
       - name: Gradle Assemble APK
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
