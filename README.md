@@ -1,4 +1,4 @@
-这个仓库用于编译https://github.com/robertkirkman/sm64ex-omm。
+这个仓库用于编译https://github.com/robertkirkman/sm64ex-omm
 （自己fork然后上传baserom.us.z64然后编译）
 
 # `sm64ex-coop` Android Port
